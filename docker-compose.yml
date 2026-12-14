@@ -31,6 +31,9 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 5
+    networks:
+      - default
+      - cache
 
   files:
     image: gtstef/filebrowser:stable-slim
@@ -52,6 +55,8 @@ services:
     depends_on:
       wordpress:
         condition: service_healthy
+    networks:
+      - default
 
   phpmyadmin:
     image: phpmyadmin:5-apache
@@ -62,6 +67,8 @@ services:
       PMA_PORT: ${DB_PORT:-3306}
       UPLOAD_LIMIT: 128M
       MEMORY_LIMIT: 256M
+    networks:
+      - default
 
   redis:
     image: redis:7-alpine
@@ -74,8 +81,15 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-
+    networks:
+      - cache
 volumes:
   content:
   uploads:
   filedata:
+
+
+networks:
+  default:
+  cache:
+    internal: true
