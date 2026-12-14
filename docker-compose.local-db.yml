@@ -1,0 +1,103 @@
+services:
+  wordpress:
+    build:
+      context: .
+      args:
+        WORDPRESS_VERSION: ${WORDPRESS_VERSION:-7}
+        PHP_VERSION: ${PHP_VERSION:-8.3}
+    restart: unless-stopped
+    expose: ["80"]
+    environment:
+      SITE_URL: ${SITE_URL:?required}
+      WP_SECRET: ${WP_SECRET:?required}
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-wordpress}
+      DB_USER: ${DB_USER:-wordpress}
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      TABLE_PREFIX: ${TABLE_PREFIX:-wp_}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
+      DISABLE_REDIS: ${DISABLE_REDIS:-0}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+    volumes:
+      - content:/usr/src/wordpress/wp-content:ro
+      - uploads:/usr/src/wordpress/wp-content/uploads:rw
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/wp-includes/css/dashicons.min.css", "-o", "/dev/null"]
+      interval: 20s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  files:
+    image: gtstef/filebrowser:stable-slim
+    user: "1000:1000"
+    restart: unless-stopped
+    expose: ["80"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    environment:
+      FILEBROWSER_ADMIN_PASSWORD: ${FILES_PASSWORD:?required}
+    volumes:
+      - type: volume
+        source: content
+        target: /folder
+        volume:
+          nocopy: true
+      - uploads:/folder/uploads
+      - filedata:/home/filebrowser/data
+    depends_on:
+      wordpress:
+        condition: service_healthy
+
+  phpmyadmin:
+    image: phpmyadmin:5-apache
+    restart: unless-stopped
+    expose: ["80"]
+    environment:
+      PMA_HOST: mariadb
+      PMA_PORT: "3306"
+      UPLOAD_LIMIT: 128M
+      MEMORY_LIMIT: 256M
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
+    command: ['sh', '-ec', 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 64mb --maxmemory-policy allkeys-lru --save "" --appendonly no']
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: ["--innodb-buffer-pool-size=96M", "--max-connections=30", "--performance-schema=OFF"]
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-wordpress}
+      MARIADB_USER: ${DB_USER:-wordpress}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?required}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?required}
+      MARIADB_ROOT_HOST: localhost
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  dbdata:
+  content:
+  uploads:
+  filedata:

@@ -1,0 +1,6 @@
+wp-content/
+.env
+.env.*
+!.env.example
+*.sql*
+*.zip
